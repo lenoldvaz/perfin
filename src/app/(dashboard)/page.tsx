@@ -28,10 +28,10 @@ export default async function HomePage() {
     }),
   ]);
 
-  const totalSpend = transactions.reduce<number>(
-    (sum, t) => sum + Number(t.cadEquivalent ?? t.amount),
-    0
-  );
+  let totalSpend = 0;
+  for (const t of transactions) {
+    totalSpend += Number(t.cadEquivalent ?? t.amount);
+  }
 
   return (
     <HomeView
