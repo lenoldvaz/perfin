@@ -11,14 +11,18 @@ interface Props {
 
 export function PlaidLinkButton({ onSuccess }: Props) {
   const [linkToken, setLinkToken] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     fetch("/api/plaid/link-token", { method: "POST" })
       .then((r) => r.json())
-      .then((d) => setLinkToken(d.link_token))
-      .catch(console.error);
+      .then((d) => {
+        if (d.link_token) setLinkToken(d.link_token);
+        else setTokenError(d.error ?? "Failed to initialize Plaid");
+      })
+      .catch((e) => setTokenError(String(e)));
   }, []);
 
   const handleSuccess = useCallback(
@@ -59,6 +63,21 @@ export function PlaidLinkButton({ onSuccess }: Props) {
         <Loader2 size={16} className="animate-spin" />
         Syncing transactions…
       </Button>
+    );
+  }
+
+  if (tokenError) {
+    return (
+      <div className="space-y-2">
+        <Button
+          className="w-full gap-2 bg-[#00c8a0] hover:bg-[#00b090] text-black font-semibold"
+          disabled
+        >
+          <Landmark size={16} />
+          Connect a bank account
+        </Button>
+        <p className="text-xs text-destructive text-center">{tokenError}</p>
+      </div>
     );
   }
 
