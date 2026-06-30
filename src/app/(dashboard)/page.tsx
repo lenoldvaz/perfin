@@ -28,8 +28,8 @@ export default async function HomePage() {
     }),
   ]);
 
-  const totalSpend = transactions.reduce(
-    (sum: number, t) => sum + Number(t.cadEquivalent ?? t.amount),
+  const totalSpend = transactions.reduce<number>(
+    (sum, t) => sum + Number(t.cadEquivalent ?? t.amount),
     0
   );
 
