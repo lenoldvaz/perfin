@@ -1,0 +1,236 @@
+generator client {
+  provider = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  accounts Account[]
+  budgets  Budget[]
+  rules    Rule[]
+  tags     Tag[]
+
+  @@map("users")
+}
+
+enum AccountType {
+  CHEQUING
+  SAVINGS
+  CREDIT_CARD
+  INVESTMENT
+  BUSINESS_CHEQUING
+  BUSINESS_CREDIT_CARD
+}
+
+enum AccountSource {
+  PLAID
+  SALTEDGE
+  WISE
+  MANUAL
+}
+
+model Account {
+  id               String        @id @default(uuid())
+  userId           String        @map("user_id")
+  name             String
+  institution      String
+  type             AccountType
+  source           AccountSource
+  currency         String        @default("CAD")
+  externalId       String?       @map("external_id")
+  accessToken      String?       @map("access_token")
+  rewardsProgram   String?       @map("rewards_program")
+  rewardsBalance   Int?          @map("rewards_balance")
+  rewardsUpdatedAt DateTime?     @map("rewards_updated_at")
+  isActive         Boolean       @default(true) @map("is_active")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  user                User                 @relation(fields: [userId], references: [id])
+  transactions        Transaction[]
+  investmentSnapshots InvestmentSnapshot[]
+  rewardsHistory      RewardsHistory[]
+  syncLogs            SyncLog[]
+
+  @@map("accounts")
+}
+
+enum TransactionStatus {
+  PENDING
+  POSTED
+}
+
+model Transaction {
+  id              String            @id @default(uuid())
+  accountId       String            @map("account_id")
+  date            DateTime
+  amount          Decimal           @db.Decimal(12, 2)
+  currency        String
+  cadEquivalent   Decimal?          @map("cad_equivalent") @db.Decimal(12, 2)
+  description     String
+  merchantName    String?           @map("merchant_name")
+  merchantLogoUrl String?           @map("merchant_logo_url")
+  rawCategory     String?           @map("raw_category")
+  status          TransactionStatus @default(POSTED)
+  isRecurring     Boolean           @default(false) @map("is_recurring")
+  isPending       Boolean           @default(false) @map("is_pending")
+  notes           String?
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  account Account           @relation(fields: [accountId], references: [id])
+  splits  TransactionSplit[]
+  tags    TransactionTag[]
+
+  @@map("transactions")
+}
+
+model TransactionSplit {
+  id            String  @id @default(uuid())
+  transactionId String  @map("transaction_id")
+  categoryId    String  @map("category_id")
+  amount        Decimal @db.Decimal(12, 2)
+  note          String?
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  category    Category    @relation(fields: [categoryId], references: [id])
+
+  @@map("transaction_splits")
+}
+
+model Category {
+  id        String  @id @default(uuid())
+  name      String
+  parentId  String? @map("parent_id")
+  color     String  @default("#6B7280")
+  icon      String?
+  sortOrder Int     @default(0) @map("sort_order")
+
+  parent   Category?         @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[]        @relation("CategoryTree")
+  splits   TransactionSplit[]
+  rules    Rule[]
+  budgets  Budget[]
+
+  @@map("categories")
+}
+
+model Tag {
+  id     String @id @default(uuid())
+  userId String @map("user_id")
+  name   String
+  color  String @default("#6B7280")
+
+  user         User             @relation(fields: [userId], references: [id])
+  transactions TransactionTag[]
+
+  @@unique([userId, name])
+  @@map("tags")
+}
+
+model TransactionTag {
+  transactionId String @map("transaction_id")
+  tagId         String @map("tag_id")
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  tag         Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([transactionId, tagId])
+  @@map("transaction_tags")
+}
+
+model Rule {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  name       String
+  priority   Int      @default(0)
+  conditions Json
+  categoryId String?  @map("category_id")
+  tagIds     String[] @map("tag_ids")
+  autoApply  Boolean  @default(true) @map("auto_apply")
+  isActive   Boolean  @default(true) @map("is_active")
+
+  user     User      @relation(fields: [userId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@map("rules")
+}
+
+model Budget {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  categoryId String   @map("category_id")
+  amountCad  Decimal  @map("amount_cad") @db.Decimal(12, 2)
+  period     String   @default("monthly")
+  startDate  DateTime @map("start_date")
+
+  user     User     @relation(fields: [userId], references: [id])
+  category Category @relation(fields: [categoryId], references: [id])
+
+  @@map("budgets")
+}
+
+model RecurringPattern {
+  id           String    @id @default(uuid())
+  accountId    String    @map("account_id")
+  merchantName String    @map("merchant_name")
+  avgAmount    Decimal   @map("avg_amount") @db.Decimal(12, 2)
+  currency     String
+  frequency    String
+  lastSeen     DateTime  @map("last_seen")
+  nextExpected DateTime? @map("next_expected")
+
+  @@map("recurring_patterns")
+}
+
+model InvestmentSnapshot {
+  id         String   @id @default(uuid())
+  accountId  String   @map("account_id")
+  date       DateTime
+  balanceCad Decimal  @map("balance_cad") @db.Decimal(12, 2)
+  holdings   Json?
+
+  account Account @relation(fields: [accountId], references: [id])
+
+  @@map("investment_snapshots")
+}
+
+model RewardsHistory {
+  id            String   @id @default(uuid())
+  accountId     String   @map("account_id")
+  date          DateTime
+  pointsBalance Int      @map("points_balance")
+  pointsDelta   Int?     @map("points_delta")
+
+  account Account @relation(fields: [accountId], references: [id])
+
+  @@map("rewards_history")
+}
+
+model FxRate {
+  id    String   @id @default(uuid())
+  base  String
+  date  DateTime
+  rates Json
+
+  @@unique([base, date])
+  @@map("fx_rates")
+}
+
+model SyncLog {
+  id        String   @id @default(uuid())
+  accountId String   @map("account_id")
+  syncedAt  DateTime @default(now()) @map("synced_at")
+  status    String
+  error     String?
+
+  account Account @relation(fields: [accountId], references: [id])
+
+  @@map("sync_logs")
+}
