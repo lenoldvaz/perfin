@@ -29,7 +29,7 @@ export default async function HomePage() {
   ]);
 
   const totalSpend = transactions.reduce(
-    (sum, t) => sum + Number(t.cadEquivalent ?? t.amount),
+    (sum: number, t) => sum + Number(t.cadEquivalent ?? t.amount),
     0
   );
 
