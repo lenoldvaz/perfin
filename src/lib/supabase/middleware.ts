@@ -29,16 +29,24 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isAuthRoute =
-    request.nextUrl.pathname.startsWith("/login") ||
-    request.nextUrl.pathname.startsWith("/signup");
+  const pathname = request.nextUrl.pathname;
+  const isApiRoute = pathname.startsWith("/api/");
+  const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup");
+  const isAuthCallback = pathname.startsWith("/auth/");
 
+  // API routes and auth callbacks handle their own auth — just refresh session, never redirect
+  if (isApiRoute || isAuthCallback) {
+    return supabaseResponse;
+  }
+
+  // Page routes: redirect unauthenticated users to login
   if (!user && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
 
+  // Already logged in, trying to hit login/signup — send to home
   if (user && isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
