@@ -33,6 +33,7 @@ export default async function TransactionsPage({
           ...(params.account ? { id: params.account } : {}),
         },
         date: { gte: startDate, lt: endDate },
+        status: { not: "IGNORED" },
         ...(params.search
           ? {
               OR: [

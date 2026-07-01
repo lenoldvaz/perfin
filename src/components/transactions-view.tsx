@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/format";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { TransactionDetailSheet } from "@/components/transaction-detail-sheet";
 
 interface Transaction {
   id: string;
@@ -16,8 +17,10 @@ interface Transaction {
   amount: string;
   currency: string;
   cadEquivalent: string | null;
+  notes?: string | null;
+  status?: string;
   account: { name: string; institution: string };
-  splits: { category: { name: string; color: string } }[];
+  splits: { category: { name: string; color: string }; amount: string; note?: string | null }[];
   tags: { tag: { name: string; color: string } }[];
 }
 
@@ -38,6 +41,7 @@ export function TransactionsView({ transactions, accounts, currentMonth }: Props
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("search") ?? "");
+  const [selected, setSelected] = useState<Transaction | null>(null);
 
   const [year, month] = currentMonth.split("-").map(Number);
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("en-CA", {
@@ -69,10 +73,14 @@ export function TransactionsView({ transactions, accounts, currentMonth }: Props
     navigate({ search: search || null });
   }
 
-  const total = transactions.reduce(
-    (sum, t) => sum + Number(t.cadEquivalent ?? t.amount),
-    0
-  );
+  let income = 0;
+  let expense = 0;
+  for (const t of transactions) {
+    const amount = Number(t.cadEquivalent ?? t.amount);
+    if (amount >= 0) income += amount;
+    else expense += amount;
+  }
+  const net = income + expense;
 
   return (
     <div className="space-y-4">
@@ -87,10 +95,26 @@ export function TransactionsView({ transactions, accounts, currentMonth }: Props
         </button>
       </div>
 
+      {/* Stat tiles */}
+      <div className="grid grid-cols-3 gap-2">
+        <Card className="px-3 py-2.5 text-center">
+          <p className="text-[10px] text-muted-foreground uppercase tracking-widest">In</p>
+          <p className="text-sm font-semibold mt-0.5 truncate">{formatCurrency(income, "CAD")}</p>
+        </Card>
+        <Card className="px-3 py-2.5 text-center">
+          <p className="text-[10px] text-muted-foreground uppercase tracking-widest">Out</p>
+          <p className="text-sm font-semibold mt-0.5 truncate">{formatCurrency(expense, "CAD")}</p>
+        </Card>
+        <Card className="px-3 py-2.5 text-center">
+          <p className="text-[10px] text-muted-foreground uppercase tracking-widest">Count</p>
+          <p className="text-sm font-semibold mt-0.5 truncate">{transactions.length}</p>
+        </Card>
+      </div>
+
       {/* Total */}
       <div className="text-center py-2">
         <p className="text-xs text-muted-foreground uppercase tracking-widest">Total spent</p>
-        <p className="text-3xl font-bold mt-0.5">{formatCurrency(total, "CAD")}</p>
+        <p className="text-3xl font-bold mt-0.5">{formatCurrency(net, "CAD")}</p>
       </div>
 
       {/* Account filter */}
@@ -146,7 +170,11 @@ export function TransactionsView({ transactions, accounts, currentMonth }: Props
             const amount = Number(t.cadEquivalent ?? t.amount);
             const isOriginalCurrency = t.currency !== "CAD";
             return (
-              <Card key={t.id} className="px-4 py-3">
+              <Card
+                key={t.id}
+                className="px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors"
+                onClick={() => setSelected(t)}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-sm truncate">
@@ -199,6 +227,12 @@ export function TransactionsView({ transactions, accounts, currentMonth }: Props
           })}
         </div>
       )}
+
+      <TransactionDetailSheet
+        transaction={selected}
+        open={selected != null}
+        onOpenChange={(open) => !open && setSelected(null)}
+      />
     </div>
   );
 }

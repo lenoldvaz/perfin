@@ -1,0 +1,83 @@
+"use client";
+
+import { useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/format";
+import { TransactionDetailSheet } from "@/components/transaction-detail-sheet";
+
+interface Transaction {
+  id: string;
+  date: string;
+  description: string;
+  merchantName: string | null;
+  amount: string;
+  currency: string;
+  cadEquivalent: string | null;
+  notes?: string | null;
+  status?: string;
+  account: { name: string; institution: string };
+  splits: { category: { name: string; color: string }; amount: string; note?: string | null }[];
+  tags: { tag: { name: string; color: string } }[];
+}
+
+interface Props {
+  transactions: Transaction[];
+}
+
+export function IgnoredTransactionsView({ transactions }: Props) {
+  const [selected, setSelected] = useState<Transaction | null>(null);
+
+  if (transactions.length === 0) {
+    return (
+      <Card className="px-4 py-10 text-center">
+        <p className="text-muted-foreground text-sm">No ignored transactions</p>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {transactions.map((t) => {
+        const category = t.splits[0]?.category;
+        const amount = Number(t.cadEquivalent ?? t.amount);
+        return (
+          <Card
+            key={t.id}
+            className="px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors"
+            onClick={() => setSelected(t)}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-sm truncate">{t.merchantName ?? t.description}</p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(t.date).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}
+                  </p>
+                  <span className="text-muted-foreground text-xs">·</span>
+                  <p className="text-xs text-muted-foreground">{t.account.name}</p>
+                  {category && (
+                    <Badge
+                      variant="secondary"
+                      className="text-[10px] px-1.5 py-0 h-4"
+                      style={{ backgroundColor: category.color + "20", color: category.color }}
+                    >
+                      {category.name}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <p className="font-semibold text-sm shrink-0">{formatCurrency(amount, "CAD")}</p>
+            </div>
+          </Card>
+        );
+      })}
+
+      <TransactionDetailSheet
+        transaction={selected}
+        open={selected != null}
+        onOpenChange={(open) => !open && setSelected(null)}
+      />
+    </div>
+  );
+}

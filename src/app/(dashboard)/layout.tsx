@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { BottomNav } from "@/components/bottom-nav";
+import { SidebarNav } from "@/components/sidebar-nav";
 
 export default async function DashboardLayout({
   children,
@@ -14,10 +15,15 @@ export default async function DashboardLayout({
 
   if (!user) redirect("/login");
 
+  const userName = user.user_metadata?.name ?? user.email ?? "You";
+
   return (
-    <div className="flex flex-col min-h-screen max-w-lg mx-auto w-full">
-      <main className="flex-1 pb-24">{children}</main>
-      <BottomNav />
+    <div className="md:flex md:min-h-screen">
+      <SidebarNav userName={userName} userEmail={user.email ?? ""} />
+      <div className="flex flex-col min-h-screen md:min-h-0 max-w-lg mx-auto md:mx-0 w-full">
+        <main className="flex-1 pb-24 md:pb-4">{children}</main>
+        <BottomNav />
+      </div>
     </div>
   );
 }

@@ -66,6 +66,7 @@ model Account {
 enum TransactionStatus {
   PENDING
   POSTED
+  IGNORED
 }
 
 model Transaction {

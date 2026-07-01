@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { LogoutButton } from "@/components/logout-button";
 import Link from "next/link";
-import { ChevronRight, Tag, Layers, Sliders, CreditCard } from "lucide-react";
+import { ChevronRight, Tag, Layers, Sliders, CreditCard, EyeOff } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
 export default async function SettingsPage() {
@@ -14,6 +14,7 @@ export default async function SettingsPage() {
     { href: "/categories", label: "Categories", description: "Manage spending categories", icon: Layers },
     { href: "/rules", label: "Rules", description: "Auto-categorization rules", icon: Sliders },
     { href: "/accounts", label: "Accounts", description: "Connected accounts", icon: CreditCard },
+    { href: "/transactions/ignored", label: "Ignored Transactions", description: "Transactions excluded from totals", icon: EyeOff },
   ];
 
   return (
