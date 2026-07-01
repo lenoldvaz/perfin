@@ -7,12 +7,8 @@ import { AccountSource } from "@prisma/client";
 async function getOrFetchFxRates(): Promise<Record<string, number>> {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-
-  const cached = await prisma.fxRate.findFirst({
-    where: { base: "CAD", date: { gte: today } },
-  });
+  const cached = await prisma.fxRate.findFirst({ where: { base: "CAD", date: { gte: today } } });
   if (cached) return cached.rates as Record<string, number>;
-
   try {
     const res = await fetch("https://open.er-api.com/v6/latest/CAD");
     const data = await res.json();
@@ -31,12 +27,65 @@ async function getOrFetchFxRates(): Promise<Record<string, number>> {
 function toCad(amount: number, currency: string, rates: Record<string, number>): number | null {
   if (currency === "CAD") return amount;
   const rate = rates[currency];
-  if (!rate) return null;
-  return amount / rate;
+  return rate ? amount / rate : null;
+}
+
+function toDateStr(date: Date): string {
+  return date.toISOString().split("T")[0];
+}
+
+async function upsertTransaction(
+  data: {
+    accountId: string;
+    externalId: string;
+    date: Date;
+    amount: number;
+    currency: string;
+    cadEquivalent: number | null;
+    description: string;
+    merchantName: string | null;
+    merchantLogoUrl: string | null;
+    rawCategory: string | null;
+    isPending: boolean;
+  }
+) {
+  const existing = await prisma.transaction.findFirst({
+    where: { externalId: data.externalId },
+  });
+  if (existing) {
+    await prisma.transaction.update({
+      where: { id: existing.id },
+      data: {
+        amount: data.amount,
+        cadEquivalent: data.cadEquivalent,
+        merchantName: data.merchantName,
+        merchantLogoUrl: data.merchantLogoUrl,
+        status: data.isPending ? "PENDING" : "POSTED",
+        isPending: data.isPending,
+      },
+    });
+    return "updated";
+  }
+  await prisma.transaction.create({
+    data: {
+      accountId: data.accountId,
+      externalId: data.externalId,
+      date: data.date,
+      amount: data.amount,
+      currency: data.currency,
+      cadEquivalent: data.cadEquivalent,
+      description: data.description,
+      merchantName: data.merchantName,
+      merchantLogoUrl: data.merchantLogoUrl,
+      rawCategory: data.rawCategory,
+      status: data.isPending ? "PENDING" : "POSTED",
+      isPending: data.isPending,
+    },
+  });
+  return "inserted";
 }
 
 export async function POST(request: NextRequest) {
-  // Support both: authenticated user request OR Vercel cron (with secret)
   const authHeader = request.headers.get("authorization");
   const isCron = authHeader === `Bearer ${process.env.CRON_SECRET}`;
 
@@ -51,7 +100,6 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const accountId = body.accountId as string | undefined;
 
-  // Fetch accounts to sync
   const accounts = await prisma.account.findMany({
     where: {
       source: AccountSource.PLAID,
@@ -68,7 +116,7 @@ export async function POST(request: NextRequest) {
 
   const fxRates = await getOrFetchFxRates();
 
-  // Group accounts by access token (one Item = one access token = multiple accounts)
+  // Group by access token (one Plaid Item = one token = multiple accounts)
   const byToken = new Map<string, typeof accounts>();
   for (const acc of accounts) {
     if (!acc.accessToken) continue;
@@ -83,143 +131,175 @@ export async function POST(request: NextRequest) {
 
   for (const [accessToken, tokenAccounts] of byToken) {
     try {
-      // Use transactionsSync for incremental updates
-      let cursor: string | undefined;
-      let hasMore = true;
-      const added: Awaited<ReturnType<typeof plaidClient.transactionsSync>>["data"]["added"] = [];
-      const modified: typeof added = [];
-      const removed: Awaited<ReturnType<typeof plaidClient.transactionsSync>>["data"]["removed"] = [];
-
-      while (hasMore) {
-        const res = await plaidClient.transactionsSync({
-          access_token: accessToken,
-          cursor,
-          options: { days_requested: 730 }, // 2 years
-        });
-        added.push(...res.data.added);
-        modified.push(...res.data.modified);
-        removed.push(...res.data.removed);
-        hasMore = res.data.has_more;
-        cursor = res.data.next_cursor;
-      }
-
-      // Build a map of external_id → our account id
       const accountMap = new Map(tokenAccounts.map((a) => [a.externalId, a.id]));
+      // Use the cursor stored on any account in this group (they share a token)
+      const storedCursor = tokenAccounts[0].plaidCursor ?? undefined;
 
-      // Process added transactions
-      for (const tx of added) {
-        const ourAccountId = accountMap.get(tx.account_id);
-        if (!ourAccountId) continue;
+      if (!storedCursor) {
+        // ── INITIAL SYNC: use transactionsGet to pull 6 months ──
+        const startDate = toDateStr(new Date(Date.now() - 180 * 24 * 60 * 60 * 1000));
+        const endDate = toDateStr(new Date());
+        let offset = 0;
+        const count = 500;
+        let totalTx = Infinity;
 
-        const currency = tx.iso_currency_code ?? tx.unofficial_currency_code ?? "CAD";
-        const amount = Math.abs(tx.amount); // Plaid: positive = money leaving account
-        const cadEquivalent = toCad(amount, currency, fxRates);
+        while (offset < totalTx) {
+          const res = await plaidClient.transactionsGet({
+            access_token: accessToken,
+            start_date: startDate,
+            end_date: endDate,
+            options: { count, offset },
+          });
 
-        const existing = await prisma.transaction.findFirst({
-          where: { accountId: ourAccountId, externalId: tx.transaction_id },
+          totalTx = res.data.total_transactions;
+
+          for (const tx of res.data.transactions) {
+            const ourAccountId = accountMap.get(tx.account_id);
+            if (!ourAccountId) continue;
+            const currency = tx.iso_currency_code ?? tx.unofficial_currency_code ?? "CAD";
+            // Plaid: positive = debit/expense, negative = credit/income. Preserve sign.
+            const amount = tx.amount;
+            const result = await upsertTransaction({
+              accountId: ourAccountId,
+              externalId: tx.transaction_id,
+              date: new Date(tx.date),
+              amount,
+              currency,
+              cadEquivalent: toCad(amount, currency, fxRates),
+              description: tx.name,
+              merchantName: tx.merchant_name ?? null,
+              merchantLogoUrl: tx.logo_url ?? null,
+              rawCategory: tx.personal_finance_category?.primary ?? null,
+              isPending: tx.pending ?? false,
+            });
+            if (result === "inserted") totalInserted++;
+            else totalUpdated++;
+          }
+
+          offset += res.data.transactions.length;
+          if (res.data.transactions.length < count) break;
+        }
+
+        // Now prime the cursor so future syncs are incremental
+        let cursor: string | undefined;
+        let hasMore = true;
+        while (hasMore) {
+          const res = await plaidClient.transactionsSync({
+            access_token: accessToken,
+            cursor,
+          });
+          hasMore = res.data.has_more;
+          cursor = res.data.next_cursor;
+        }
+
+        // Store cursor on all accounts sharing this token
+        if (cursor) {
+          await prisma.account.updateMany({
+            where: { accessToken, source: AccountSource.PLAID },
+            data: { plaidCursor: cursor },
+          });
+        }
+      } else {
+        // ── INCREMENTAL SYNC: use transactionsSync with stored cursor ──
+        let cursor: string = storedCursor;
+        let hasMore = true;
+
+        while (hasMore) {
+          const res = await plaidClient.transactionsSync({
+            access_token: accessToken,
+            cursor,
+          });
+
+          for (const tx of res.data.added) {
+            const ourAccountId = accountMap.get(tx.account_id);
+            if (!ourAccountId) continue;
+            const currency = tx.iso_currency_code ?? tx.unofficial_currency_code ?? "CAD";
+            // Plaid: positive = debit/expense, negative = credit/income. Preserve sign.
+            const amount = tx.amount;
+            const result = await upsertTransaction({
+              accountId: ourAccountId,
+              externalId: tx.transaction_id,
+              date: new Date(tx.date),
+              amount,
+              currency,
+              cadEquivalent: toCad(amount, currency, fxRates),
+              description: tx.name,
+              merchantName: tx.merchant_name ?? null,
+              merchantLogoUrl: tx.logo_url ?? null,
+              rawCategory: tx.personal_finance_category?.primary ?? null,
+              isPending: tx.pending ?? false,
+            });
+            if (result === "inserted") totalInserted++;
+            else totalUpdated++;
+          }
+
+          for (const tx of res.data.modified) {
+            const ourAccountId = accountMap.get(tx.account_id);
+            if (!ourAccountId) continue;
+            const currency = tx.iso_currency_code ?? tx.unofficial_currency_code ?? "CAD";
+            const amount = tx.amount; // positive = expense, negative = income
+            await upsertTransaction({
+              accountId: ourAccountId,
+              externalId: tx.transaction_id,
+              date: new Date(tx.date),
+              amount,
+              currency,
+              cadEquivalent: toCad(amount, currency, fxRates),
+              description: tx.name,
+              merchantName: tx.merchant_name ?? null,
+              merchantLogoUrl: tx.logo_url ?? null,
+              rawCategory: tx.personal_finance_category?.primary ?? null,
+              isPending: tx.pending ?? false,
+            });
+            totalUpdated++;
+          }
+
+          for (const tx of res.data.removed) {
+            await prisma.transaction.deleteMany({ where: { externalId: tx.transaction_id } });
+          }
+
+          hasMore = res.data.has_more;
+          cursor = res.data.next_cursor;
+        }
+
+        // Persist updated cursor
+        await prisma.account.updateMany({
+          where: { accessToken, source: AccountSource.PLAID },
+          data: { plaidCursor: cursor },
         });
-        if (existing) continue;
-
-        await prisma.transaction.create({
-          data: {
-            accountId: ourAccountId,
-            externalId: tx.transaction_id,
-            date: new Date(tx.date),
-            amount,
-            currency,
-            cadEquivalent,
-            description: tx.name,
-            merchantName: tx.merchant_name ?? null,
-            merchantLogoUrl: tx.logo_url ?? null,
-            rawCategory: tx.personal_finance_category?.primary ?? null,
-            status: tx.pending ? "PENDING" : "POSTED",
-            isPending: tx.pending,
-          },
-        });
-        totalInserted++;
       }
 
-      // Process modified transactions
-      for (const tx of modified) {
-        const ourAccountId = accountMap.get(tx.account_id);
-        if (!ourAccountId) continue;
-
-        const currency = tx.iso_currency_code ?? tx.unofficial_currency_code ?? "CAD";
-        const amount = Math.abs(tx.amount);
-        const cadEquivalent = toCad(amount, currency, fxRates);
-
-        await prisma.transaction.updateMany({
-          where: { accountId: ourAccountId, externalId: tx.transaction_id },
-          data: {
-            amount,
-            currency,
-            cadEquivalent,
-            description: tx.name,
-            merchantName: tx.merchant_name ?? null,
-            merchantLogoUrl: tx.logo_url ?? null,
-            status: tx.pending ? "PENDING" : "POSTED",
-            isPending: tx.pending,
-          },
-        });
-        totalUpdated++;
-      }
-
-      // Remove deleted transactions
-      for (const tx of removed) {
-        await prisma.transaction.deleteMany({
-          where: { externalId: tx.transaction_id },
-        });
-      }
-
-      // Update rewards/points from account balances
+      // Update rewards points
       const balancesRes = await plaidClient.accountsGet({ access_token: accessToken });
       for (const pa of balancesRes.data.accounts) {
         const ourAccountId = accountMap.get(pa.account_id);
-        if (!ourAccountId) continue;
-
-        // Unofficial currency code = points for some cards
-        if (pa.balances.unofficial_currency_code) {
-          const points = pa.balances.available ?? pa.balances.current ?? 0;
-          const program = pa.balances.unofficial_currency_code;
-          await prisma.account.update({
-            where: { id: ourAccountId },
-            data: {
-              rewardsBalance: Math.round(points),
-              rewardsProgram: program,
-              rewardsUpdatedAt: new Date(),
-            },
-          });
-          await prisma.rewardsHistory.create({
-            data: {
-              accountId: ourAccountId,
-              date: new Date(),
-              pointsBalance: Math.round(points),
-            },
-          });
-        }
+        if (!ourAccountId || !pa.balances.unofficial_currency_code) continue;
+        const points = Math.round(pa.balances.available ?? pa.balances.current ?? 0);
+        await prisma.account.update({
+          where: { id: ourAccountId },
+          data: {
+            rewardsBalance: points,
+            rewardsProgram: pa.balances.unofficial_currency_code,
+            rewardsUpdatedAt: new Date(),
+          },
+        });
+        await prisma.rewardsHistory.create({
+          data: { accountId: ourAccountId, date: new Date(), pointsBalance: points },
+        });
       }
 
-      // Log successful sync for each account
       for (const acc of tokenAccounts) {
-        await prisma.syncLog.create({
-          data: { accountId: acc.id, status: "success" },
-        });
+        await prisma.syncLog.create({ data: { accountId: acc.id, status: "success" } });
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      console.error("[plaid/sync]", msg);
       errors.push(msg);
       for (const acc of tokenAccounts) {
-        await prisma.syncLog.create({
-          data: { accountId: acc.id, status: "error", error: msg },
-        });
+        await prisma.syncLog.create({ data: { accountId: acc.id, status: "error", error: msg } });
       }
     }
   }
 
-  return NextResponse.json({
-    inserted: totalInserted,
-    updated: totalUpdated,
-    errors,
-    accounts: accounts.length,
-  });
+  return NextResponse.json({ inserted: totalInserted, updated: totalUpdated, errors, accounts: accounts.length });
 }

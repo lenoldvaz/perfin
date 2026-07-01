@@ -47,6 +47,7 @@ model Account {
   currency         String        @default("CAD")
   externalId       String?       @map("external_id")
   accessToken      String?       @map("access_token")
+  plaidCursor      String?       @map("plaid_cursor")
   rewardsProgram   String?       @map("rewards_program")
   rewardsBalance   Int?          @map("rewards_balance")
   rewardsUpdatedAt DateTime?     @map("rewards_updated_at")
