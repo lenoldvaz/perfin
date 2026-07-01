@@ -20,7 +20,7 @@ export default async function DashboardLayout({
   return (
     <div className="md:flex md:min-h-screen">
       <SidebarNav userName={userName} userEmail={user.email ?? ""} />
-      <div className="flex flex-col min-h-screen md:min-h-0 max-w-lg mx-auto md:mx-0 w-full">
+      <div className="flex flex-col min-h-screen md:min-h-0 max-w-lg md:max-w-none mx-auto md:mx-0 w-full">
         <main className="flex-1 pb-24 md:pb-4">{children}</main>
         <BottomNav />
       </div>
