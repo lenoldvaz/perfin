@@ -32,6 +32,7 @@ export interface GridTransaction {
   notes?: string | null;
   status?: string;
   isBusiness: boolean;
+  isTransfer: boolean;
   account: { name: string; institution: string };
   splits: { category: { id: string; name: string; color: string } }[];
   tags: { tag: { name: string; color: string } }[];
@@ -120,6 +121,12 @@ export function TransactionGridRow({ transaction: t, categories, onOpenDetail }:
         <Checkbox
           checked={t.isBusiness}
           onCheckedChange={(checked) => patch({ isBusinessOverride: checked })}
+        />
+      </TableCell>
+      <TableCell>
+        <Checkbox
+          checked={t.isTransfer}
+          onCheckedChange={(checked) => patch({ isTransferOverride: checked })}
         />
       </TableCell>
       <TableCell>

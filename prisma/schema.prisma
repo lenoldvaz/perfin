@@ -85,6 +85,7 @@ model Transaction {
   isRecurring     Boolean           @default(false) @map("is_recurring")
   isPending       Boolean           @default(false) @map("is_pending")
   isBusinessOverride Boolean?       @map("is_business_override")
+  isTransferOverride Boolean?       @map("is_transfer_override")
   notes           String?
   createdAt       DateTime          @default(now()) @map("created_at")
 

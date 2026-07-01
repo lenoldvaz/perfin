@@ -41,6 +41,7 @@ interface Transaction {
   notes?: string | null;
   status?: string;
   isBusiness?: boolean;
+  isTransfer?: boolean;
   account: { name: string; institution: string };
   splits: { category: { id?: string; name: string; color: string }; amount?: string; note?: string | null }[];
   tags: { tag: { name: string; color: string } }[];
@@ -123,6 +124,14 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange, catego
                   checked={transaction.isBusiness ?? false}
                   disabled={pending}
                   onCheckedChange={(checked) => patch({ isBusinessOverride: checked })}
+                />
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Transfer (excluded from totals)</span>
+                <Checkbox
+                  checked={transaction.isTransfer ?? false}
+                  disabled={pending}
+                  onCheckedChange={(checked) => patch({ isTransferOverride: checked })}
                 />
               </div>
             </>

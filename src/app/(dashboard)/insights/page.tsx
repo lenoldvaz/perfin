@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { InsightsView } from "@/components/insights-view";
+import { resolveIsTransfer } from "@/lib/transfers";
 
 interface SearchParams {
   month?: string;
@@ -36,6 +37,7 @@ export default async function InsightsPage({
   let totalSpend = 0;
 
   for (const t of transactions) {
+    if (resolveIsTransfer(t.isTransferOverride, t.splits[0]?.category.plaidPrimary)) continue;
     const amount = Number(t.cadEquivalent ?? t.amount);
     if (amount <= 0) continue; // Plaid sign convention: positive = expense, negative = income
     const expense = amount;

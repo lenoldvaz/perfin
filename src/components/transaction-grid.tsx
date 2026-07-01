@@ -204,6 +204,7 @@ export function TransactionGridView({
                   <TableHead className="text-right">CAD</TableHead>
                   <TableHead className="text-right">Native</TableHead>
                   <TableHead>Business</TableHead>
+                  <TableHead>Transfer</TableHead>
                   <TableHead>Currency</TableHead>
                   <TableHead>Ignore</TableHead>
                 </TableRow>
@@ -259,6 +260,11 @@ export function TransactionGridView({
                         {t.isBusiness && (
                           <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
                             Business
+                          </Badge>
+                        )}
+                        {t.isTransfer && (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
+                            Transfer
                           </Badge>
                         )}
                       </div>

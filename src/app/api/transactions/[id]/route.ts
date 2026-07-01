@@ -14,9 +14,10 @@ export async function PATCH(
 
   const { id } = await params;
   const body = await request.json();
-  const { categoryId, isBusinessOverride, status } = body as {
+  const { categoryId, isBusinessOverride, isTransferOverride, status } = body as {
     categoryId?: string;
     isBusinessOverride?: boolean | null;
+    isTransferOverride?: boolean | null;
     status?: string;
   };
 
@@ -40,11 +41,12 @@ export async function PATCH(
     ]);
   }
 
-  if (isBusinessOverride !== undefined || status !== undefined) {
+  if (isBusinessOverride !== undefined || isTransferOverride !== undefined || status !== undefined) {
     await prisma.transaction.update({
       where: { id },
       data: {
         ...(isBusinessOverride !== undefined ? { isBusinessOverride } : {}),
+        ...(isTransferOverride !== undefined ? { isTransferOverride } : {}),
         ...(status !== undefined ? { status: status as "PENDING" | "POSTED" | "IGNORED" } : {}),
       },
     });

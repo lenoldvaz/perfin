@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { TransactionGridView } from "@/components/transaction-grid";
 import Link from "next/link";
 import { Upload } from "lucide-react";
+import { resolveIsTransfer } from "@/lib/transfers";
 
 const MAX_ROWS = 1000;
 const BUSINESS_ACCOUNT_TYPES = ["BUSINESS_CHEQUING", "BUSINESS_CREDIT_CARD"];
@@ -73,7 +74,10 @@ export default async function TransactionsPage({
   let expenseCad = 0;
 
   // Plaid sign convention: positive = expense, negative = income.
+  // Transfers (credit card/loan payments, investment transfers) are excluded
+  // from totals — the underlying spend is already itemized elsewhere.
   for (const t of transactions) {
+    if (resolveIsTransfer(t.isTransferOverride, t.splits[0]?.category.plaidPrimary)) continue;
     const native = Number(t.amount);
     const cad = Number(t.cadEquivalent ?? t.amount);
     const bucket = byCurrency.get(t.currency) ?? { income: 0, expense: 0 };
@@ -87,6 +91,7 @@ export default async function TransactionsPage({
   const transactionsWithBusinessFlag = transactions.map((t) => ({
     ...t,
     isBusiness: t.isBusinessOverride ?? BUSINESS_ACCOUNT_TYPES.includes(t.account.type),
+    isTransfer: resolveIsTransfer(t.isTransferOverride, t.splits[0]?.category.plaidPrimary),
   }));
 
   return (

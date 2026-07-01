@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { HomeView } from "@/components/home-view";
+import { resolveIsTransfer } from "@/lib/transfers";
 
 export default async function HomePage() {
   const supabase = await createClient();
@@ -30,6 +31,7 @@ export default async function HomePage() {
 
   let totalSpend = 0;
   for (const t of transactions) {
+    if (resolveIsTransfer(t.isTransferOverride, t.splits[0]?.category.plaidPrimary)) continue;
     totalSpend += Number(t.cadEquivalent ?? t.amount);
   }
 
