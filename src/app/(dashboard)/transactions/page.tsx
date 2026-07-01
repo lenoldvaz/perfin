@@ -1,12 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
-import { TransactionsView } from "@/components/transactions-view";
+import { TransactionGridView } from "@/components/transaction-grid";
 import Link from "next/link";
 import { Upload } from "lucide-react";
 
+const MAX_ROWS = 1000;
+const BUSINESS_ACCOUNT_TYPES = ["BUSINESS_CHEQUING", "BUSINESS_CREDIT_CARD"];
+
 interface SearchParams {
-  month?: string;
+  from?: string;
+  to?: string;
   account?: string;
+  currency?: string;
   search?: string;
 }
 
@@ -20,20 +25,22 @@ export default async function TransactionsPage({
   const params = await searchParams;
 
   const now = new Date();
-  const monthStr = params.month ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  const [year, month] = monthStr.split("-").map(Number);
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 1);
+  const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1);
+  const defaultTo = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const fromDate = params.from ? new Date(params.from) : defaultFrom;
+  const toDate = params.to ? new Date(params.to) : defaultTo;
+  const toDateExclusive = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate() + 1);
 
-  const [transactions, accounts] = await Promise.all([
+  const [transactions, accounts, categories] = await Promise.all([
     prisma.transaction.findMany({
       where: {
         account: {
           userId: user!.id,
           ...(params.account ? { id: params.account } : {}),
         },
-        date: { gte: startDate, lt: endDate },
+        date: { gte: fromDate, lt: toDateExclusive },
         status: { not: "IGNORED" },
+        ...(params.currency && params.currency !== "ALL" ? { currency: params.currency } : {}),
         ...(params.search
           ? {
               OR: [
@@ -44,18 +51,43 @@ export default async function TransactionsPage({
           : {}),
       },
       include: {
-        account: { select: { name: true, institution: true } },
+        account: { select: { name: true, institution: true, type: true, currency: true } },
         splits: { include: { category: true } },
         tags: { include: { tag: true } },
       },
       orderBy: { date: "desc" },
+      take: MAX_ROWS,
     }),
     prisma.account.findMany({
       where: { userId: user!.id, isActive: true },
-      select: { id: true, name: true, institution: true },
+      select: { id: true, name: true, institution: true, currency: true },
       orderBy: { name: "asc" },
     }),
+    prisma.category.findMany({
+      orderBy: [{ parentId: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    }),
   ]);
+
+  const byCurrency = new Map<string, { income: number; expense: number }>();
+  let incomeCad = 0;
+  let expenseCad = 0;
+
+  // Plaid sign convention: positive = expense, negative = income.
+  for (const t of transactions) {
+    const native = Number(t.amount);
+    const cad = Number(t.cadEquivalent ?? t.amount);
+    const bucket = byCurrency.get(t.currency) ?? { income: 0, expense: 0 };
+    if (native < 0) bucket.income += -native;
+    else bucket.expense += native;
+    byCurrency.set(t.currency, bucket);
+    if (cad < 0) incomeCad += -cad;
+    else expenseCad += cad;
+  }
+
+  const transactionsWithBusinessFlag = transactions.map((t) => ({
+    ...t,
+    isBusiness: t.isBusinessOverride ?? BUSINESS_ACCOUNT_TYPES.includes(t.account.type),
+  }));
 
   return (
     <div className="px-4 pt-12 pb-4 space-y-4">
@@ -69,10 +101,23 @@ export default async function TransactionsPage({
           Import
         </Link>
       </div>
-      <TransactionsView
-        transactions={JSON.parse(JSON.stringify(transactions))}
+      {transactions.length === MAX_ROWS && (
+        <p className="text-xs text-amber-600">
+          Showing the first {MAX_ROWS} transactions — narrow your date range to see more.
+        </p>
+      )}
+      <TransactionGridView
+        transactions={JSON.parse(JSON.stringify(transactionsWithBusinessFlag))}
         accounts={JSON.parse(JSON.stringify(accounts))}
-        currentMonth={monthStr}
+        categories={JSON.parse(JSON.stringify(categories))}
+        from={fromDate.toISOString()}
+        to={toDate.toISOString()}
+        currencyFilter={params.currency ?? "ALL"}
+        currencyTotals={{
+          incomeCad,
+          expenseCad,
+          byCurrency: Object.fromEntries(byCurrency),
+        }}
       />
     </div>
   );

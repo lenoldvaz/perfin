@@ -34,6 +34,38 @@ function toDateStr(date: Date): string {
   return date.toISOString().split("T")[0];
 }
 
+// Cache category lookups for the lifetime of a sync request.
+const categoryCache = new Map<string, string | null>();
+
+async function findCategoryId(primary: string | null, detailed: string | null): Promise<string | null> {
+  if (!primary) return null;
+  const cacheKey = `${primary}::${detailed ?? ""}`;
+  if (categoryCache.has(cacheKey)) return categoryCache.get(cacheKey)!;
+
+  let category = detailed
+    ? await prisma.category.findFirst({ where: { plaidDetailed: detailed } })
+    : null;
+  if (!category) {
+    // Fall back to the primary-level (parent) category if no detailed match exists.
+    category = await prisma.category.findFirst({ where: { plaidPrimary: primary, plaidDetailed: null } });
+  }
+  const id = category?.id ?? null;
+  categoryCache.set(cacheKey, id);
+  return id;
+}
+
+async function upsertTransactionSplit(transactionId: string, amount: number, categoryId: string | null) {
+  if (!categoryId) return;
+  const existingSplit = await prisma.transactionSplit.findFirst({ where: { transactionId } });
+  if (existingSplit) {
+    if (existingSplit.categoryId !== categoryId) {
+      await prisma.transactionSplit.update({ where: { id: existingSplit.id }, data: { categoryId, amount } });
+    }
+    return;
+  }
+  await prisma.transactionSplit.create({ data: { transactionId, categoryId, amount } });
+}
+
 async function upsertTransaction(
   data: {
     accountId: string;
@@ -46,9 +78,12 @@ async function upsertTransaction(
     merchantName: string | null;
     merchantLogoUrl: string | null;
     rawCategory: string | null;
+    plaidDetailedCategory: string | null;
     isPending: boolean;
   }
 ) {
+  const categoryId = await findCategoryId(data.rawCategory, data.plaidDetailedCategory);
+
   const existing = await prisma.transaction.findFirst({
     where: { externalId: data.externalId },
   });
@@ -64,9 +99,10 @@ async function upsertTransaction(
         isPending: data.isPending,
       },
     });
+    await upsertTransactionSplit(existing.id, data.amount, categoryId);
     return "updated";
   }
-  await prisma.transaction.create({
+  const created = await prisma.transaction.create({
     data: {
       accountId: data.accountId,
       externalId: data.externalId,
@@ -82,6 +118,7 @@ async function upsertTransaction(
       isPending: data.isPending,
     },
   });
+  await upsertTransactionSplit(created.id, data.amount, categoryId);
   return "inserted";
 }
 
@@ -170,6 +207,7 @@ export async function POST(request: NextRequest) {
               merchantName: tx.merchant_name ?? null,
               merchantLogoUrl: tx.logo_url ?? null,
               rawCategory: tx.personal_finance_category?.primary ?? null,
+              plaidDetailedCategory: tx.personal_finance_category?.detailed ?? null,
               isPending: tx.pending ?? false,
             });
             if (result === "inserted") totalInserted++;
@@ -227,6 +265,7 @@ export async function POST(request: NextRequest) {
               merchantName: tx.merchant_name ?? null,
               merchantLogoUrl: tx.logo_url ?? null,
               rawCategory: tx.personal_finance_category?.primary ?? null,
+              plaidDetailedCategory: tx.personal_finance_category?.detailed ?? null,
               isPending: tx.pending ?? false,
             });
             if (result === "inserted") totalInserted++;
@@ -249,6 +288,7 @@ export async function POST(request: NextRequest) {
               merchantName: tx.merchant_name ?? null,
               merchantLogoUrl: tx.logo_url ?? null,
               rawCategory: tx.personal_finance_category?.primary ?? null,
+              plaidDetailedCategory: tx.personal_finance_category?.detailed ?? null,
               isPending: tx.pending ?? false,
             });
             totalUpdated++;

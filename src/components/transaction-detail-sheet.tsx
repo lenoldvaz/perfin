@@ -13,7 +13,22 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatCurrency, formatDate } from "@/lib/format";
+
+interface Category {
+  id: string;
+  name: string;
+  color: string;
+  parentId: string | null;
+}
 
 interface Transaction {
   id: string;
@@ -25,8 +40,9 @@ interface Transaction {
   cadEquivalent: string | null;
   notes?: string | null;
   status?: string;
+  isBusiness?: boolean;
   account: { name: string; institution: string };
-  splits: { category: { name: string; color: string }; amount: string; note?: string | null }[];
+  splits: { category: { id?: string; name: string; color: string }; amount?: string; note?: string | null }[];
   tags: { tag: { name: string; color: string } }[];
 }
 
@@ -34,9 +50,10 @@ interface Props {
   transaction: Transaction | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  categories?: Category[];
 }
 
-export function TransactionDetailSheet({ transaction, open, onOpenChange }: Props) {
+export function TransactionDetailSheet({ transaction, open, onOpenChange, categories = [] }: Props) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   if (!transaction) return null;
@@ -45,17 +62,21 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange }: Prop
   const isOriginalCurrency = transaction.currency !== "CAD";
   const isIgnored = transaction.status === "IGNORED";
 
-  async function setStatus(status: "POSTED" | "IGNORED") {
+  async function patch(body: Record<string, unknown>) {
     if (!transaction) return;
     setPending(true);
-    await fetch("/api/transactions/status", {
-      method: "POST",
+    await fetch(`/api/transactions/${transaction.id}`, {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: transaction.id, status }),
+      body: JSON.stringify(body),
     });
     setPending(false);
-    onOpenChange(false);
     router.refresh();
+  }
+
+  async function setStatus(status: "POSTED" | "IGNORED") {
+    await patch({ status });
+    onOpenChange(false);
   }
 
   return (
@@ -93,7 +114,45 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange }: Prop
             </div>
           </div>
 
-          {transaction.splits.length > 0 && (
+          {categories.length > 0 && (
+            <>
+              <Separator />
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Business</span>
+                <Checkbox
+                  checked={transaction.isBusiness ?? false}
+                  disabled={pending}
+                  onCheckedChange={(checked) => patch({ isBusinessOverride: checked })}
+                />
+              </div>
+            </>
+          )}
+
+          {categories.length > 0 ? (
+            <>
+              <Separator />
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-widest mb-2">
+                  Category
+                </p>
+                <Select
+                  value={transaction.splits[0]?.category.id}
+                  onValueChange={(value) => typeof value === "string" && patch({ categoryId: value })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Set category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          ) : transaction.splits.length > 0 && (
             <>
               <Separator />
               <div>
@@ -112,7 +171,9 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange }: Prop
                       >
                         {split.category.name}
                       </Badge>
-                      <span className="font-medium">{formatCurrency(Number(split.amount), "CAD")}</span>
+                      {split.amount != null && (
+                        <span className="font-medium">{formatCurrency(Number(split.amount), "CAD")}</span>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -77,10 +77,11 @@ export function TransactionsView({ transactions, accounts, currentMonth }: Props
   let expense = 0;
   for (const t of transactions) {
     const amount = Number(t.cadEquivalent ?? t.amount);
-    if (amount >= 0) income += amount;
+    // Plaid sign convention: positive = expense, negative = income.
+    if (amount < 0) income += -amount;
     else expense += amount;
   }
-  const net = income + expense;
+  const net = income - expense;
 
   return (
     <div className="space-y-4">

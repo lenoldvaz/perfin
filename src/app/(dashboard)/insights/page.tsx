@@ -37,8 +37,8 @@ export default async function InsightsPage({
 
   for (const t of transactions) {
     const amount = Number(t.cadEquivalent ?? t.amount);
-    if (amount >= 0) continue; // only expenses in the breakdown
-    const expense = Math.abs(amount);
+    if (amount <= 0) continue; // Plaid sign convention: positive = expense, negative = income
+    const expense = amount;
     totalSpend += expense;
 
     if (t.splits.length === 0) continue;

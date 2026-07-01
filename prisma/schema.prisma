@@ -84,6 +84,7 @@ model Transaction {
   status          TransactionStatus @default(POSTED)
   isRecurring     Boolean           @default(false) @map("is_recurring")
   isPending       Boolean           @default(false) @map("is_pending")
+  isBusinessOverride Boolean?       @map("is_business_override")
   notes           String?
   createdAt       DateTime          @default(now()) @map("created_at")
 
@@ -108,12 +109,14 @@ model TransactionSplit {
 }
 
 model Category {
-  id        String  @id @default(uuid())
-  name      String
-  parentId  String? @map("parent_id")
-  color     String  @default("#6B7280")
-  icon      String?
-  sortOrder Int     @default(0) @map("sort_order")
+  id            String  @id @default(uuid())
+  name          String
+  parentId      String? @map("parent_id")
+  color         String  @default("#6B7280")
+  icon          String?
+  sortOrder     Int     @default(0) @map("sort_order")
+  plaidPrimary  String? @map("plaid_primary")
+  plaidDetailed String? @map("plaid_detailed")
 
   parent   Category?         @relation("CategoryTree", fields: [parentId], references: [id])
   children Category[]        @relation("CategoryTree")
@@ -121,6 +124,7 @@ model Category {
   rules    Rule[]
   budgets  Budget[]
 
+  @@unique([plaidPrimary, plaidDetailed])
   @@map("categories")
 }
 
