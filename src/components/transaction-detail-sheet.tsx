@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -22,12 +23,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { Plus, X } from "lucide-react";
 
 interface Category {
   id: string;
   name: string;
   color: string;
   parentId: string | null;
+}
+
+interface Tag {
+  id: string;
+  name: string;
+  color: string;
 }
 
 interface Transaction {
@@ -44,7 +52,7 @@ interface Transaction {
   isTransfer?: boolean;
   account: { name: string; institution: string };
   splits: { category: { id?: string; name: string; color: string }; amount?: string; note?: string | null }[];
-  tags: { tag: { name: string; color: string } }[];
+  tags: { tag: { id?: string; name: string; color: string } }[];
 }
 
 interface Props {
@@ -52,11 +60,20 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories?: Category[];
+  allTags?: Tag[];
 }
 
-export function TransactionDetailSheet({ transaction, open, onOpenChange, categories = [] }: Props) {
+export function TransactionDetailSheet({
+  transaction,
+  open,
+  onOpenChange,
+  categories = [],
+  allTags = [],
+}: Props) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
+  const [addingTag, setAddingTag] = useState(false);
+  const [newTagName, setNewTagName] = useState("");
   if (!transaction) return null;
 
   const amount = Number(transaction.cadEquivalent ?? transaction.amount);
@@ -78,6 +95,29 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange, catego
   async function setStatus(status: "POSTED" | "IGNORED") {
     await patch({ status });
     onOpenChange(false);
+  }
+
+  async function addExistingTag(tagId: string) {
+    await patch({ addTagId: tagId });
+    setAddingTag(false);
+  }
+
+  async function removeTag(tagId: string) {
+    await patch({ removeTagId: tagId });
+  }
+
+  async function createAndAddTag() {
+    if (!newTagName.trim()) return;
+    setPending(true);
+    const res = await fetch("/api/tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newTagName.trim() }),
+    });
+    const tag = await res.json();
+    setPending(false);
+    setNewTagName("");
+    if (tag?.id) await addExistingTag(tag.id);
   }
 
   return (
@@ -149,7 +189,13 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange, catego
                   onValueChange={(value) => typeof value === "string" && patch({ categoryId: value })}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Set category" />
+                    <SelectValue placeholder="Set category">
+                      {(value: string | null) =>
+                        categories.find((c) => c.id === value)?.name ??
+                        transaction.splits[0]?.category.name ??
+                        "Set category"
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {categories.map((c) => (
@@ -190,25 +236,67 @@ export function TransactionDetailSheet({ transaction, open, onOpenChange, catego
             </>
           )}
 
-          {transaction.tags.length > 0 && (
-            <>
-              <Separator />
-              <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-widest mb-2">Tags</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {transaction.tags.map(({ tag }) => (
-                    <Badge
-                      key={tag.name}
-                      variant="outline"
-                      style={{ borderColor: tag.color, color: tag.color }}
-                    >
-                      {tag.name}
-                    </Badge>
-                  ))}
+          <Separator />
+          <div>
+            <p className="text-xs text-muted-foreground uppercase tracking-widest mb-2">Tags</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {transaction.tags.map(({ tag }) => (
+                <Badge
+                  key={tag.id ?? tag.name}
+                  variant="outline"
+                  className="gap-1 pr-1"
+                  style={{ borderColor: tag.color, color: tag.color }}
+                >
+                  {tag.name}
+                  {tag.id && (
+                    <button onClick={() => removeTag(tag.id!)} disabled={pending}>
+                      <X size={12} />
+                    </button>
+                  )}
+                </Badge>
+              ))}
+
+              {addingTag ? (
+                <div className="flex items-center gap-1.5 w-full mt-1">
+                  <Input
+                    autoFocus
+                    placeholder="New tag name…"
+                    value={newTagName}
+                    onChange={(e) => setNewTagName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && createAndAddTag()}
+                    className="h-7 text-xs flex-1"
+                  />
+                  <Button size="sm" disabled={pending} onClick={createAndAddTag}>
+                    Add
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setAddingTag(false)}>
+                    Cancel
+                  </Button>
                 </div>
+              ) : (
+                <button
+                  onClick={() => setAddingTag(true)}
+                  className="flex items-center gap-1 text-xs text-muted-foreground border border-dashed border-border rounded-full px-2 py-0.5 hover:text-foreground hover:border-foreground"
+                >
+                  <Plus size={12} /> Add
+                </button>
+              )}
+            </div>
+
+            {addingTag && allTags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {allTags
+                  .filter((t) => !transaction.tags.some(({ tag }) => tag.id === t.id))
+                  .map((t) => (
+                    <button key={t.id} onClick={() => addExistingTag(t.id)} disabled={pending}>
+                      <Badge variant="outline" style={{ borderColor: t.color, color: t.color }}>
+                        {t.name}
+                      </Badge>
+                    </button>
+                  ))}
               </div>
-            </>
-          )}
+            )}
+          </div>
 
           {transaction.notes && (
             <>

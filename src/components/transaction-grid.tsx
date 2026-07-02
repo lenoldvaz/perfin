@@ -18,6 +18,7 @@ import { Search } from "lucide-react";
 import { TransactionDetailSheet } from "@/components/transaction-detail-sheet";
 import { TransactionGridRow, type GridTransaction } from "@/components/transaction-grid-row";
 import { DateRangePicker } from "@/components/date-range-picker";
+import { selectableCategories } from "@/lib/categories";
 
 interface Account {
   id: string;
@@ -33,6 +34,12 @@ interface Category {
   parentId: string | null;
 }
 
+interface Tag {
+  id: string;
+  name: string;
+  color: string;
+}
+
 interface CurrencyTotals {
   incomeCad: number;
   expenseCad: number;
@@ -43,6 +50,7 @@ interface Props {
   transactions: GridTransaction[];
   accounts: Account[];
   categories: Category[];
+  allTags?: Tag[];
   from: string;
   to: string;
   currencyFilter: string;
@@ -61,6 +69,7 @@ export function TransactionGridView({
   transactions,
   accounts,
   categories,
+  allTags = [],
   from,
   to,
   currencyFilter,
@@ -70,7 +79,8 @@ export function TransactionGridView({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("search") ?? "");
-  const [selected, setSelected] = useState<GridTransaction | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = transactions.find((t) => t.id === selectedId) ?? null;
 
   function navigate(updates: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -87,7 +97,7 @@ export function TransactionGridView({
   }
 
   const currencies = Object.keys(currencyTotals.byCurrency);
-  const flatCategories = categories.filter((c) => c.parentId != null);
+  const flatCategories = selectableCategories(categories);
 
   return (
     <div className="space-y-4">
@@ -215,7 +225,7 @@ export function TransactionGridView({
                     key={t.id}
                     transaction={t}
                     categories={flatCategories}
-                    onOpenDetail={setSelected}
+                    onOpenDetail={(t) => setSelectedId(t.id)}
                   />
                 ))}
               </TableBody>
@@ -232,7 +242,7 @@ export function TransactionGridView({
                 <Card
                   key={t.id}
                   className="px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors"
-                  onClick={() => setSelected(t)}
+                  onClick={() => setSelectedId(t.id)}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -288,8 +298,9 @@ export function TransactionGridView({
       <TransactionDetailSheet
         transaction={selected}
         open={selected != null}
-        onOpenChange={(open) => !open && setSelected(null)}
+        onOpenChange={(open) => !open && setSelectedId(null)}
         categories={flatCategories}
+        allTags={allTags}
       />
     </div>
   );

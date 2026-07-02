@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/format";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
+import Link from "next/link";
 
 interface CategoryTotal {
   categoryId: string;
@@ -108,19 +109,21 @@ export function InsightsView({ currentMonth, categoryTotals, totalSpend, transac
             {categoryTotals.map((c) => {
               const pct = totalSpend > 0 ? (c.total / totalSpend) * 100 : 0;
               return (
-                <Card key={c.categoryId} className="px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: c.color }}
-                    />
-                    <p className="font-medium text-sm truncate">{c.name}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-semibold text-sm">{formatCurrency(c.total, "CAD")}</p>
-                    <p className="text-xs text-muted-foreground">{pct.toFixed(1)}%</p>
-                  </div>
-                </Card>
+                <Link key={c.categoryId} href={`/categories/${c.categoryId}`}>
+                  <Card className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: c.color }}
+                      />
+                      <p className="font-medium text-sm truncate">{c.name}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-semibold text-sm">{formatCurrency(c.total, "CAD")}</p>
+                      <p className="text-xs text-muted-foreground">{pct.toFixed(1)}%</p>
+                    </div>
+                  </Card>
+                </Link>
               );
             })}
           </div>

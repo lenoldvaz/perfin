@@ -1,0 +1,77 @@
+import { createClient } from "@/lib/supabase/server";
+import { prisma } from "@/lib/prisma";
+import { TransactionListView } from "@/components/transaction-list-view";
+import { formatCurrency } from "@/lib/format";
+import { Card } from "@/components/ui/card";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
+import { notFound } from "next/navigation";
+import { selectableCategories } from "@/lib/categories";
+
+export default async function TagDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  const [tag, allCategories, tags] = await Promise.all([
+    prisma.tag.findFirst({ where: { id, userId: user!.id } }),
+    prisma.category.findMany({
+      orderBy: [{ parentId: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.tag.findMany({ where: { userId: user!.id }, orderBy: { name: "asc" } }),
+  ]);
+  const categories = selectableCategories(allCategories);
+
+  if (!tag) notFound();
+
+  const transactions = await prisma.transaction.findMany({
+    where: {
+      account: { userId: user!.id },
+      status: { not: "IGNORED" },
+      tags: { some: { tagId: id } },
+    },
+    include: {
+      account: { select: { name: true, institution: true } },
+      splits: { include: { category: true } },
+      tags: { include: { tag: true } },
+    },
+    orderBy: { date: "desc" },
+    take: 500,
+  });
+
+  let total = 0;
+  for (const t of transactions) {
+    total += Number(t.cadEquivalent ?? t.amount);
+  }
+
+  return (
+    <div className="px-4 pt-12 pb-4 space-y-4">
+      <Link href="/tags" className="flex items-center gap-1 text-sm text-muted-foreground">
+        <ChevronLeft size={16} /> Tags
+      </Link>
+
+      <div className="flex items-center gap-2">
+        <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: tag.color }} />
+        <h1 className="text-2xl font-bold tracking-tight">{tag.name}</h1>
+      </div>
+
+      <Card className="px-4 py-3 flex items-center justify-between">
+        <p className="text-sm text-muted-foreground">
+          {transactions.length} transaction{transactions.length === 1 ? "" : "s"}
+        </p>
+        <p className="text-lg font-bold">{formatCurrency(total, "CAD")}</p>
+      </Card>
+
+      <TransactionListView
+        transactions={JSON.parse(JSON.stringify(transactions))}
+        categories={JSON.parse(JSON.stringify(categories))}
+        allTags={JSON.parse(JSON.stringify(tags))}
+        emptyMessage="No transactions with this tag"
+      />
+    </div>
+  );
+}

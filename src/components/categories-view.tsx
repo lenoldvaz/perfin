@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 interface Category {
   id: string;
@@ -149,7 +150,8 @@ export function CategoriesView({ categories: initial }: Props) {
 
 function CategoryRow({ cat, depth, onDelete }: { cat: Category; depth: number; onDelete: (id: string) => void }) {
   return (
-    <div
+    <Link
+      href={`/categories/${cat.id}`}
       className="flex items-center gap-3 py-2.5 px-3 rounded-xl hover:bg-muted/50 group"
       style={{ paddingLeft: `${depth * 20 + 12}px` }}
     >
@@ -158,10 +160,13 @@ function CategoryRow({ cat, depth, onDelete }: { cat: Category; depth: number; o
       <span className="text-sm flex-1 font-medium">{cat.name}</span>
       <button
         className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive"
-        onClick={() => onDelete(cat.id)}
+        onClick={(e) => {
+          e.preventDefault();
+          onDelete(cat.id);
+        }}
       >
         <Trash2 size={14} />
       </button>
-    </div>
+    </Link>
   );
 }

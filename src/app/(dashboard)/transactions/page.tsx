@@ -32,7 +32,7 @@ export default async function TransactionsPage({
   const toDate = params.to ? new Date(params.to) : defaultTo;
   const toDateExclusive = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate() + 1);
 
-  const [transactions, accounts, categories] = await Promise.all([
+  const [transactions, accounts, categories, tags] = await Promise.all([
     prisma.transaction.findMany({
       where: {
         account: {
@@ -66,6 +66,10 @@ export default async function TransactionsPage({
     }),
     prisma.category.findMany({
       orderBy: [{ parentId: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.tag.findMany({
+      where: { userId: user!.id },
+      orderBy: { name: "asc" },
     }),
   ]);
 
@@ -115,6 +119,7 @@ export default async function TransactionsPage({
         transactions={JSON.parse(JSON.stringify(transactionsWithBusinessFlag))}
         accounts={JSON.parse(JSON.stringify(accounts))}
         categories={JSON.parse(JSON.stringify(categories))}
+        allTags={JSON.parse(JSON.stringify(tags))}
         from={fromDate.toISOString()}
         to={toDate.toISOString()}
         currencyFilter={params.currency ?? "ALL"}

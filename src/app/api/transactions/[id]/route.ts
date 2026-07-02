@@ -14,11 +14,13 @@ export async function PATCH(
 
   const { id } = await params;
   const body = await request.json();
-  const { categoryId, isBusinessOverride, isTransferOverride, status } = body as {
+  const { categoryId, isBusinessOverride, isTransferOverride, status, addTagId, removeTagId } = body as {
     categoryId?: string;
     isBusinessOverride?: boolean | null;
     isTransferOverride?: boolean | null;
     status?: string;
+    addTagId?: string;
+    removeTagId?: string;
   };
 
   const transaction = await prisma.transaction.findFirst({
@@ -50,6 +52,20 @@ export async function PATCH(
         ...(status !== undefined ? { status: status as "PENDING" | "POSTED" | "IGNORED" } : {}),
       },
     });
+  }
+
+  if (addTagId) {
+    const tag = await prisma.tag.findFirst({ where: { id: addTagId, userId: user.id } });
+    if (!tag) return NextResponse.json({ error: "Tag not found" }, { status: 404 });
+    await prisma.transactionTag.upsert({
+      where: { transactionId_tagId: { transactionId: id, tagId: addTagId } },
+      update: {},
+      create: { transactionId: id, tagId: addTagId },
+    });
+  }
+
+  if (removeTagId) {
+    await prisma.transactionTag.deleteMany({ where: { transactionId: id, tagId: removeTagId } });
   }
 
   return NextResponse.json({ ok: true });

@@ -26,7 +26,8 @@ interface Props {
 }
 
 export function IgnoredTransactionsView({ transactions }: Props) {
-  const [selected, setSelected] = useState<Transaction | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = transactions.find((t) => t.id === selectedId) ?? null;
 
   if (transactions.length === 0) {
     return (
@@ -45,7 +46,7 @@ export function IgnoredTransactionsView({ transactions }: Props) {
           <Card
             key={t.id}
             className="px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors"
-            onClick={() => setSelected(t)}
+            onClick={() => setSelectedId(t.id)}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -76,7 +77,7 @@ export function IgnoredTransactionsView({ transactions }: Props) {
       <TransactionDetailSheet
         transaction={selected}
         open={selected != null}
-        onOpenChange={(open) => !open && setSelected(null)}
+        onOpenChange={(open) => !open && setSelectedId(null)}
       />
     </div>
   );

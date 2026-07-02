@@ -14,6 +14,7 @@ export default async function SettingsPage() {
     { href: "/categories", label: "Categories", description: "Manage spending categories", icon: Layers },
     { href: "/rules", label: "Rules", description: "Auto-categorization rules", icon: Sliders },
     { href: "/accounts", label: "Accounts", description: "Connected accounts", icon: CreditCard },
+    { href: "/tags", label: "Tags", description: "Label and organize transactions", icon: Tag },
     { href: "/transactions/ignored", label: "Ignored Transactions", description: "Transactions excluded from totals", icon: EyeOff },
   ];
 

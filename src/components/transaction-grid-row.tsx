@@ -35,7 +35,7 @@ export interface GridTransaction {
   isTransfer: boolean;
   account: { name: string; institution: string };
   splits: { category: { id: string; name: string; color: string } }[];
-  tags: { tag: { name: string; color: string } }[];
+  tags: { tag: { id: string; name: string; color: string } }[];
 }
 
 interface Props {
@@ -87,7 +87,9 @@ export function TransactionGridRow({ transaction: t, categories, onOpenDetail }:
             onOpenChange={(open) => !open && setEditingCategory(false)}
           >
             <SelectTrigger size="sm" className="h-6 text-xs">
-              <SelectValue placeholder="Select…" />
+              <SelectValue placeholder="Select…">
+                {(value: string | null) => categories.find((c) => c.id === value)?.name ?? category?.name ?? "Select…"}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {categories.map((c) => (
