@@ -95,7 +95,8 @@ export function AccountsView({ accounts: initial }: { accounts: Account[] }) {
           {accounts.map((account) => {
             const lastSync = account.syncLogs[0];
             return (
-              <Card key={account.id} className="px-4 py-3.5">
+              <Link key={account.id} href={`/accounts/${account.id}`}>
+                <Card className="px-4 py-3.5 hover:bg-muted/40 transition-colors">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -131,7 +132,8 @@ export function AccountsView({ accounts: initial }: { accounts: Account[] }) {
                     )}
                   </div>
                 </div>
-              </Card>
+                </Card>
+              </Link>
             );
           })}
         </div>

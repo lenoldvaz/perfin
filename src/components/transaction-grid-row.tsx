@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { TableRow, TableCell } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -69,7 +70,19 @@ export function TransactionGridRow({ transaction: t, categories, onOpenDetail }:
       <TableCell>
         {new Date(t.date).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })}
       </TableCell>
-      <TableCell className="max-w-[160px] truncate">{t.merchantName ?? "—"}</TableCell>
+      <TableCell className="max-w-[160px] truncate">
+        {t.merchantName ? (
+          <Link
+            href={`/merchants?name=${encodeURIComponent(t.merchantName)}`}
+            className="hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {t.merchantName}
+          </Link>
+        ) : (
+          "—"
+        )}
+      </TableCell>
       <TableCell
         className="max-w-[200px] truncate cursor-pointer hover:underline"
         onClick={() => onOpenDetail(t)}

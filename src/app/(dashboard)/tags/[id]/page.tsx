@@ -7,6 +7,8 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { selectableCategories } from "@/lib/categories";
+import { monthlySpendTrend } from "@/lib/monthly-trend";
+import { MonthlyTrendChart } from "@/components/monthly-trend-chart";
 
 export default async function TagDetailPage({
   params,
@@ -48,6 +50,25 @@ export default async function TagDetailPage({
     total += Number(t.cadEquivalent ?? t.amount);
   }
 
+  const now = new Date();
+  const trendStart = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+  const trendTransactions = await prisma.transaction.findMany({
+    where: {
+      account: { userId: user!.id },
+      status: "POSTED",
+      date: { gte: trendStart },
+      tags: { some: { tagId: id } },
+    },
+    select: {
+      date: true,
+      amount: true,
+      cadEquivalent: true,
+      isTransferOverride: true,
+      splits: { select: { category: { select: { plaidPrimary: true } } } },
+    },
+  });
+  const monthlyTrend = monthlySpendTrend(trendTransactions);
+
   return (
     <div className="px-4 pt-12 pb-4 space-y-4">
       <Link href="/tags" className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -65,6 +86,8 @@ export default async function TagDetailPage({
         </p>
         <p className="text-lg font-bold">{formatCurrency(total, "CAD")}</p>
       </Card>
+
+      <MonthlyTrendChart data={monthlyTrend} />
 
       <TransactionListView
         transactions={JSON.parse(JSON.stringify(transactions))}

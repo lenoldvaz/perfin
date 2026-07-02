@@ -6,6 +6,7 @@ import { formatCurrency } from "@/lib/format";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import Link from "next/link";
+import { MonthlyTrendChart } from "@/components/monthly-trend-chart";
 
 interface CategoryTotal {
   categoryId: string;
@@ -14,14 +15,20 @@ interface CategoryTotal {
   total: number;
 }
 
+interface MonthlyTotal {
+  month: string;
+  total: number;
+}
+
 interface Props {
   currentMonth: string;
   categoryTotals: CategoryTotal[];
   totalSpend: number;
   transactionCount: number;
+  monthlyTrend?: MonthlyTotal[];
 }
 
-export function InsightsView({ currentMonth, categoryTotals, totalSpend, transactionCount }: Props) {
+export function InsightsView({ currentMonth, categoryTotals, totalSpend, transactionCount, monthlyTrend }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -74,6 +81,8 @@ export function InsightsView({ currentMonth, categoryTotals, totalSpend, transac
           <p className="text-sm font-semibold mt-0.5 truncate">{topCategory?.name ?? "—"}</p>
         </Card>
       </div>
+
+      {monthlyTrend && monthlyTrend.length > 0 && <MonthlyTrendChart data={monthlyTrend} />}
 
       {categoryTotals.length === 0 ? (
         <Card className="px-4 py-10 text-center">

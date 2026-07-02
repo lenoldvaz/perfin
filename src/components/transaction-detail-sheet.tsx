@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Sheet,
   SheetContent,
@@ -149,6 +150,17 @@ export function TransactionDetailSheet({
               <span className="text-muted-foreground">Institution</span>
               <span className="font-medium">{transaction.account.institution}</span>
             </div>
+            {transaction.merchantName && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Merchant</span>
+                <Link
+                  href={`/merchants?name=${encodeURIComponent(transaction.merchantName)}`}
+                  className="font-medium text-right hover:underline text-[#00c8a0]"
+                >
+                  {transaction.merchantName}
+                </Link>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-muted-foreground">Description</span>
               <span className="font-medium text-right">{transaction.description}</span>
